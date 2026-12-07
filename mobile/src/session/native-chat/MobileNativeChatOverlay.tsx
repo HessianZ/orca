@@ -47,6 +47,7 @@ export type MobileNativeChatOverlayProps = {
   activeSessionTabId?: string | null
   /** `cwd` is the folder the chat runs in when its host pinned a workspace sub-folder. */
   onOpenFile: (pathText: string, cwd?: string) => void
+  onOpenItem?: (number: number) => void
   images: MobileNativeChatImageAttachments
   structuredComposer?: MobileNativeChatStructuredComposer | null
   onMicPress: (() => void) | undefined
@@ -87,6 +88,7 @@ export function MobileNativeChatOverlayContent({
   connState,
   activeSessionTabId,
   onOpenFile,
+  onOpenItem,
   images,
   structuredComposer = null,
   onMicPress,
@@ -173,6 +175,10 @@ export function MobileNativeChatOverlayContent({
     connState,
     onOpenFile
   })
+  const chatMarkdownLinks = useMemo(
+    () => ({ ...markdownLinks, onOpenItem }),
+    [markdownLinks, onOpenItem]
+  )
   const queuedComposerContext = useMemo(
     () => ({
       agent,
@@ -269,7 +275,7 @@ export function MobileNativeChatOverlayContent({
       linkOpenMode={linkOpenMode}
       rewind={controller.nativeChatRewind}
     >
-      <MobileMarkdownLinksContext.Provider value={markdownLinks}>
+      <MobileMarkdownLinksContext.Provider value={chatMarkdownLinks}>
         <MobileQueuedMessageComposerContext.Provider value={queuedComposerContext}>
           <View style={styles.overlay}>
             <MobileNativeChatVisualContext.Provider value={visuals}>

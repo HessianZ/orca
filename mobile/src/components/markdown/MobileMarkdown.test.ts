@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { routeMarkdownHref } from './links/markdown-href-routing'
 import { normalizeMobileMarkdownPreviewHtml } from './parsing/mobile-markdown-preview-html'
+import { parseMobileMarkdownTree } from './parsing/mobile-markdown-tree'
+
+it('routes a numbered item target from historical chat Markdown', () => {
+  const {
+    children: [paragraph]
+  } = parseMobileMarkdownTree('[View result](item:6)', false, true)
+  const link = paragraph?.type === 'paragraph' ? paragraph.children[0] : undefined
+  expect(link?.type === 'link' && routeMarkdownHref(link.url)).toEqual({ kind: 'item', number: 6 })
+})
 
 describe('normalizeMobileMarkdownPreviewHtml', () => {
   it('normalizes common README HTML into readable Markdown preview text', () => {

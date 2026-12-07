@@ -142,6 +142,7 @@ function MobileMarkdownContent({
     growing,
     chatMath,
     onOpenFile,
+    onOpenItem: links?.onOpenItem,
     onOpenLink,
     filePathsLinkedInTree: fileLinkExists !== undefined,
     tone,

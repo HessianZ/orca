@@ -123,14 +123,14 @@ export async function readBotItems(
   }
 }
 
-/** One item by uid: its newest Activity page, events after `after`, or the page before `before`. */
+/** One item by uid or number: its newest Activity page, events after `after`, or the page before `before`. */
 export async function readBotItem(
   client: RpcClient,
-  uid: string,
-  page: { after: string } | { newest: true; before?: string }
+  item: string,
+  page: ({ after: string } | { newest: true; before?: string }) & { botId?: string }
 ): Promise<BotItemRead<BotItemShowRead>> {
   try {
-    const reply = await itemShow.request(client, { item: uid, ...page })
+    const reply = await itemShow.request(client, { item, ...page })
     if (!reply.ok) {
       return { kind: 'failed', notFound: reply.error.code === 'not_found' }
     }

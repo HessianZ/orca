@@ -41,6 +41,9 @@ import type { MobileNewTabBotActions } from './tabs/MobileNewTabSheet'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
+import { readBotItem } from '../bots/items/bot-item-operations'
+import { botItemLinkMissingLine, botLinkUnreachableLine } from '../bots/bot-link-copy'
+import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 
 const ITEMS_LIST: BotPanelOpen = { tab: 'items' }
 
@@ -60,6 +63,7 @@ export function useMobileSessionBot(
     pendingSelectionRef,
     fetchSessionTabs,
     showToast,
+    routeShownRef,
     showCreateTabDrawer,
     canDockPanel,
     activePanel,
@@ -147,6 +151,29 @@ export function useMobileSessionBot(
     (open: BotPanelOpen) => openBotPanelWithOptions(open),
     [openBotPanelWithOptions]
   )
+  const routeBotId = routeBot?.bot.id
+  const openItemByNumber = useCallback(
+    async (number: number) => {
+      if (!client || !itemsOnPhone || !routeBotId) {
+        return
+      }
+      const read = await readBotItem(client, String(number), { newest: true, botId: routeBotId })
+      if (opener.current.pageKey !== pageKey || !routeShownRef.current) {
+        return
+      }
+      if (read.kind === 'read') {
+        openBotPanel({ item: read.value.item.uid })
+      } else {
+        showToast(
+          read.notFound
+            ? botItemLinkMissingLine(t)
+            : botLinkUnreachableLine(t, [], getUiIntlLocale()),
+          2400
+        )
+      }
+    },
+    [client, itemsOnPhone, routeBotId, pageKey, routeShownRef, openBotPanel, showToast, t]
+  )
   useEffect(() => {
     const pending = waiting.current
     if (pending && pending.key === pageKey && (published || canDockPanel)) {
@@ -207,7 +234,6 @@ export function useMobileSessionBot(
 
   // The agents the host can start a side chat on, read as + opens; only the bot's own until then.
   const [agentChoices, setAgentChoices] = useState<readonly BotAgent[] | null>(null)
-  const routeBotId = routeBot?.bot.id
   useEffect(() => {
     if (!showCreateTabDrawer || !client || !routeBotId) {
       return
@@ -304,6 +330,7 @@ export function useMobileSessionBot(
     itemsOnPhone,
     botPanel,
     openBotPanel,
+    openItemByNumber: itemsOnPhone ? openItemByNumber : undefined,
     botNewTabActions,
     confirmingHomeChat,
     setConfirmingHomeChat,

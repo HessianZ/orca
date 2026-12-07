@@ -344,6 +344,7 @@ export function MobileSessionActiveContent(props: {
                     connState={controller.connState}
                     activeSessionTabId={controller.activeSessionTab?.id}
                     onOpenFile={handleNativeChatFileTap}
+                    onOpenItem={controller.openItemByNumber}
                     images={nativeChatImages}
                     structuredComposer={nativeChatStructuredComposer}
                     onMicPress={dictationEnabled ? handleDictationToggle : undefined}
