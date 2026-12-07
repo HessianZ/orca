@@ -26,14 +26,16 @@ import type {
   StructuredChatNamingFailure
 } from './agent-session-wire/host/structured-agent-session-host-types'
 import { neverThrowingStructuredAgentSessionLogger } from './agent-session-wire/host/structured-agent-session-logger'
-import { keepsAutomaticGeneration } from './conversation-naming/structured-chat-automatic-generation'
 
 const GENERATION_RETRY_DELAYS_MS = [2000, 4000]
 const NAMING_ERROR_LIMIT = 1024
 const FAILURE_OUTPUT_ENTRIES = 32
+
 const waitFor = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
 type NamingStore = NonNullable<ReturnType<StructuredChatNamingDeps['getStore']>>
 type NamingRunFailure = Exclude<StructuredChatNameGeneration, null | { name: string }>
+
 export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps) {
   const contextId = (chat: AgentSessionRecord) => chat.providerContextBoundary?.operationId ?? null
   const attempted = new Map<string, string | null>()
@@ -41,6 +43,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     string,
     { context: string | null; failure: StructuredChatNamingFailure }
   >()
+  // Retain diagnostics locally without publishing or persisting them.
   const failureOutputs = new Map<string, AgentGenerationFailureOutput>()
   const now = deps.now ?? Date.now
   const hostStartedAt = now()
@@ -96,12 +99,13 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     const entry = failures.get(sessionId)
     return entry && currentContext(sessionId, entry.context) ? entry.failure : undefined
   }
-  const forget = (sessionId: string) => (
-    failures.delete(sessionId),
+  const forget = (sessionId: string) => {
+    failures.delete(sessionId)
     failureOutputs.delete(sessionId)
-  )
+  }
   const fail = (record: AgentSessionRecord, forName: string, failure: NamingRunFailure) => {
     const message = sliceAtCodeUnitLimit(failure.error, NAMING_ERROR_LIMIT)
+    // Distinguish actual failures even when their short messages are identical.
     const failedAt = Math.max(now(), (failures.get(record.sessionId)?.failure.failedAt ?? 0) + 1)
     failures.set(record.sessionId, {
       context: contextId(record),
@@ -119,6 +123,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     }
     refresh(record.location.workspaceId, record.sessionId)
   }
+
   async function generateName(
     record: AgentSessionRecord,
     firstPrompt: string,
@@ -159,6 +164,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     }
     return null
   }
+
   async function setName(store: NamingStore, record: AgentSessionRecord, name: string) {
     const named = await store.compareAndSetConversationName(
       record.sessionId,
@@ -171,6 +177,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       refresh(named.location.workspaceId, named.sessionId)
     }
   }
+
   const generationStillCurrent = (store: NamingStore, record: AgentSessionRecord) => {
     const current = store.getRecord(record.sessionId)
     return (
@@ -180,12 +187,10 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       contextId(current) === contextId(record)
     )
   }
-  async function prepare(
-    request: NamingRequest,
-    desiredRequest: () => NamingRequest | undefined
-  ): Promise<NamingRequest | null> {
+
+  async function prepare(request: NamingRequest): Promise<NamingRequest | null> {
     const store = deps.getStore()
-    if (!store || desiredRequest() !== request || !applicable(request)) {
+    if (!store || !applicable(request)) {
       return null
     }
     const { record, automatic } = request
@@ -211,6 +216,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     if (!automatic) {
       return { ...request, firstPrompt }
     }
+    // Seeding is independent of the expensive execution owner.
     const seeded = await store.compareAndSetConversationName(
       record.sessionId,
       readAgentSessionContinuationSourceTitle(firstPrompt) ?? conversationNameSeed(firstPrompt),
@@ -223,14 +229,9 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     request.record = seeded
     request.firstPrompt = firstPrompt
     refresh(seeded.location.workspaceId, seeded.sessionId)
-    const nextRequest = desiredRequest()
-    if (nextRequest && nextRequest !== request && !nextRequest.automatic) {
-      return { ...nextRequest, record: seeded }
-    }
-    return nextRequest === request && keepsAutomaticGeneration(deps.getSettings(), request.record)
-      ? request
-      : null
+    return request
   }
+
   const observe = (
     summary: AgentSessionStatusSummary,
     options: StructuredAgentSessionStatusObserverOptions
@@ -253,6 +254,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       warn(summary.sessionId, error)
     }
   }
+
   const naming: StructuredAgentSessionConversationNaming = {
     publishName: refresh,
     activeSessionIds: work.activeSessionIds,
@@ -269,6 +271,8 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       work.run(record, false)
       return true
     },
+    // Not a job: a pending generation must not swallow the user's rename. The record's 'user'
+    // source is what makes that generation's later write refuse.
     setUserName: async (sessionId, name, write, onApplied) => {
       const store = deps.getStore()
       if (!store?.getRecord(sessionId)) {
@@ -282,6 +286,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       if (applied) {
         onApplied?.(record)
       }
+      // A released name is earned back from the chat's content, as any chat's is.
       if (applied && write === 'release' && deps.getSettings().nativeChatAutoName !== false) {
         work.run(record, false)
       }
