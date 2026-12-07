@@ -13,7 +13,6 @@ import {
 } from '../../../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
 import type { NativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-storage'
-import { structuredAgentSessionSendSteers } from '../../../queue/structured-agent-session-queue-request'
 
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
@@ -41,8 +40,6 @@ export type NativeChatHarnessSwitchControl = {
   /** Set only while the pick names another agent than the chat runs. */
   pickedTargetSelection?: StructuredAgentSessionTargetSelection
   targetModelLabel?: string
-  /** A send now steers the running turn, so the pick waits for a later message. */
-  nextSendSteers?: boolean
 }
 
 export function useNativeChatHarnessSwitch(args: {
@@ -50,15 +47,12 @@ export function useNativeChatHarnessSwitch(args: {
   target: RuntimeClientTarget
   activeAgent: string
   pendingSwitch: AgentSessionPendingProviderSwitchSummary | null
+  fence: number | null
   worktreeId?: string
   transportEnabled: boolean
-  /** The chat's send state: a send that steers the running turn leaves the pick for a later one. */
-  controller?: { hostRunsTurn: boolean; sendsQueue: boolean }
   onSwitched?: () => void
 }): NativeChatHarnessSwitchControl | null {
-  const { sessionId, target, activeAgent, worktreeId, transportEnabled, controller } = args
-  const nextSendSteers =
-    controller && structuredAgentSessionSendSteers(controller.hostRunsTurn, controller.sendsQueue)
+  const { sessionId, target, activeAgent, worktreeId, transportEnabled } = args
   // Pass requireCurrentContact=true so closed remote chats read existing host status with 0 probes.
   const remoteSupported =
     useStructuredAgentSessionHostCapabilityState(
@@ -114,7 +108,6 @@ export function useNativeChatHarnessSwitch(args: {
       target,
       ...(worktreeId ? { worktreeId } : {}),
       switchTo,
-      ...(nextSendSteers ? { nextSendSteers } : {}),
       ...(released
         ? {
             targetSelection: current ? sendableTargetSelection(current) : { agent: activeAgent }
@@ -127,16 +120,7 @@ export function useNativeChatHarnessSwitch(args: {
           }
         : {})
     }
-  }, [
-    supported,
-    activeAgent,
-    picked,
-    target,
-    worktreeId,
-    switchTo,
-    transportEnabled,
-    nextSendSteers
-  ])
+  }, [supported, activeAgent, picked, target, worktreeId, switchTo, transportEnabled])
 }
 
 function pickedSwitchSummary(

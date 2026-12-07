@@ -287,7 +287,6 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     send,
     isWorking,
     queueSendsNext: transportState.queueSendsNext,
-    hostRunsTurn: transportState.isWorking,
     workingStartedAt: transportState.turnTiming.workingStartedAt,
     settledTurns: transportState.turnTiming.settledTurns,
     turnActivity: transportState.turnActivity,

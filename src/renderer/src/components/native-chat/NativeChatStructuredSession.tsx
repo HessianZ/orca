@@ -176,7 +176,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     target: props.target,
     activeAgent,
     pendingSwitch: hostExecution.pendingSwitch,
-    controller,
+    fence: controller.fence,
     worktreeId: ownerWorktreeId ?? undefined,
     transportEnabled: provisionalLaunch.transportEnabled
   })
