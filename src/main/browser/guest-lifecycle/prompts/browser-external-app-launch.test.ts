@@ -98,7 +98,12 @@ function tab(
   // As the browser manager does when it attaches the guest's policies.
   m.state.beginBrowserGuestAttachment(guest.id)
   const target = { browserPageId: `page-${n}`, renderer, standaloneWindow }
-  const live: { target: typeof target | null; agentLed: boolean } = { target, agentLed: false }
+  // agentUsingPage is the cooldown after an agent's last command, which no click clears.
+  const live: { target: typeof target | null; agentLed: boolean; agentUsingPage: boolean } = {
+    target,
+    agentLed: false,
+    agentUsingPage: false
+  }
   // As the browser manager does: the desktop user's own input ends an agent's lead.
   m.gesture.trackBrowserGuestInputGesture(guest, {
     onActivatingInput: (byAgent) => {
@@ -107,7 +112,8 @@ function tab(
   })
   // The browser manager's view of the guest: whether an agent leads it, and where it asks.
   const manager = {
-    isAgentLeadingGuest: () => live.agentLed,
+    isAgentLedGuest: () => live.agentLed,
+    isAgentLeadingGuest: () => live.agentLed || live.agentUsingPage,
     resolvePagePromptTarget: () => live.target
   }
   const prompts = (): BrowserPagePromptRequest[] =>
@@ -475,6 +481,42 @@ describe('external app launches from a saved "Always allow"', () => {
     t.click()
     t.navigate()
     expect(openExternal).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens on the desktop user’s click during an agent’s cooldown, but not after a new mark', () => {
+    const t = tab(`${SITE}/a`)
+    t.allow()
+    t.live.agentUsingPage = true
+    // Unclicked, the page asks while an agent was just using it.
+    t.navigate()
+    expect(openExternal).not.toHaveBeenCalled()
+    expect(t.prompts()).toHaveLength(1)
+    // The desktop user's click opens the app: the cooldown alone does not block it.
+    t.click()
+    t.navigate()
+    expect(openExternal).toHaveBeenCalledTimes(1)
+    // A lead taken, or a paired device's act, after the click makes the page ask again.
+    vi.advanceTimersByTime(2_000)
+    t.click()
+    t.live.agentLed = true
+    t.navigate()
+    expect(openExternal).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(2_000)
+    t.live.agentLed = false
+    t.click()
+    m.state.noteExternalPageDelivery(t.guest, { kind: 'paired-device', deviceId: 'phone-1' })
+    t.navigate()
+    // Both join the page's open question rather than opening the app.
+    expect(openExternal).toHaveBeenCalledTimes(1)
+    expect(t.prompts()).toHaveLength(1)
+    // Once the cooldown ends and the desktop user's click frees the page, it opens unasked.
+    vi.advanceTimersByTime(2_000)
+    t.click()
+    t.live.agentUsingPage = false
+    vi.advanceTimersByTime(2_000)
+    t.navigate()
+    expect(openExternal).toHaveBeenCalledTimes(2)
+    expect(t.prompts()).toHaveLength(1)
   })
 
   it('lets no opaque frame borrow or save the tab’s answer, even on the desktop user’s click', async () => {

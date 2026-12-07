@@ -34,8 +34,7 @@ import type {
   BrowserScreencastLane,
   BrowserScreencastLaneViewers,
   BrowserScreencastOptions,
-  BrowserScreencastSession,
-  BrowserScreencastViewport
+  BrowserScreencastSession
 } from './browser-screencast-stream-types'
 
 const NO_FRAME_TIMEOUT_MS = 10_000
@@ -281,10 +280,11 @@ export async function startBrowserScreencast(
   }
 
   return {
-    updateViewport: (requested: BrowserScreencastViewport) => {
+    updateViewport: (requested, provenance) => {
       if (closed || stopping) {
         return Promise.resolve()
       }
+      deviceMetrics.setRequester(provenance)
       viewport.request(requested)
       return reemulate()
     },
@@ -298,7 +298,7 @@ export async function startBrowserScreencast(
     },
     firstLane: firstLane.handle,
     openLane,
-    stop: () => {
+    stop: (provenance) => {
       if (closed || stopping) {
         return
       }
@@ -312,7 +312,9 @@ export async function startBrowserScreencast(
         answerBrowserJavaScriptDialog(webContents.id, { accept: false, promptText: '' })
         if (deviceMetrics.isOverridden()) {
           // Wait for any in-flight capture (e.g. navigation/secondary-lane) before clearing offscreen metrics.
-          await runExclusiveCapture(() => deviceMetrics.clear()).catch(() => {})
+          await runExclusiveCapture(() => deviceMetrics.clear(undefined, provenance)).catch(
+            () => {}
+          )
         }
       }).finally(finish)
     },

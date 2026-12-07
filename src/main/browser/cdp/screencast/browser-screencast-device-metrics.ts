@@ -15,17 +15,26 @@ import type {
   BrowserScreencastViewport
 } from './browser-screencast-stream-types'
 import { positiveInteger, positiveNumber } from './browser-screencast-viewport-fit'
+import {
+  captureExternalDriveProvenance,
+  noteExternalPageDelivery,
+  type ExternalDriveProvenance
+} from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 
 export type BrowserScreencastDeviceMetricsApplyOptions = {
   deadlineAt?: number
   isCancelled?: () => boolean
+  /** Who asked for this change; defaults to the latest requester. */
+  provenance?: ExternalDriveProvenance
 }
 
 export type BrowserScreencastDeviceMetrics = {
   /** Returns true when the target viewport was applied (or cleared) with no concurrent writer or navigation/renderer invalidation. */
   apply: (opts?: BrowserScreencastDeviceMetricsApplyOptions) => Promise<boolean>
   enablePageAndApply: (applyMetrics?: () => Promise<boolean>) => Promise<void>
-  clear: (deadlineAt?: number) => Promise<void>
+  clear: (deadlineAt?: number, provenance?: ExternalDriveProvenance) => Promise<void>
+  /** Who asked for the viewport the next changes send: a paired device's or proxy client's mark the page. */
+  setRequester: (provenance: ExternalDriveProvenance) => void
   /** Invalidates the local applied-metrics skip cache without rejecting an in-flight healthy resize. */
   invalidate: () => void
   /** Invalidates both the local cache and any in-flight viewport confirm after navigation or renderer loss. */
@@ -56,6 +65,8 @@ export function createBrowserScreencastDeviceMetrics(
   let appliedEpoch = -1
   let metricsGeneration = 0
   let navigationInvalidationEpoch = 0
+  // The stream's starter, until a viewer asks for another viewport.
+  let requester = captureExternalDriveProvenance()
 
   const clearAppliedMetrics = (): void => {
     metricsGeneration++
@@ -133,10 +144,14 @@ export function createBrowserScreencastDeviceMetrics(
       return true
     }
     const deadlineAt = opts?.deadlineAt
+    // Marked as the clear is sent, past the capture gate's wait.
+    const markPage = (): void =>
+      noteExternalPageDelivery(webContents, opts?.provenance ?? requester)
     if (deadlineAt === undefined) {
-      await changeOffscreenPageViewport(webContents, () =>
-        sendDebuggerCommand(dbg, 'Emulation.clearDeviceMetricsOverride')
-      )
+      await changeOffscreenPageViewport(webContents, () => {
+        markPage()
+        return sendDebuggerCommand(dbg, 'Emulation.clearDeviceMetricsOverride')
+      })
     } else {
       const commandTimeoutMs = commandTimeoutMsFor(deadlineAt)
       await runDebuggerCommandWithTimeout(
@@ -146,6 +161,7 @@ export function createBrowserScreencastDeviceMetrics(
             if (Date.now() >= deadlineAt) {
               throw new Error('Timed out while running Emulation.clearDeviceMetricsOverride.')
             }
+            markPage()
             return dbg.sendCommand('Emulation.clearDeviceMetricsOverride')
           }),
         commandTimeoutMs
@@ -227,7 +243,8 @@ export function createBrowserScreencastDeviceMetrics(
             width: viewportWidth,
             height: viewportHeight
           },
-          opts?.deadlineAt
+          opts?.deadlineAt,
+          opts?.provenance ?? requester
         ),
       commandTimeoutMs
     )
@@ -271,8 +288,11 @@ export function createBrowserScreencastDeviceMetrics(
   return {
     apply: applyDeviceMetricsOverride,
     enablePageAndApply,
-    clear: async (deadlineAt?: number) => {
-      await clearDeviceMetricsOverride(deadlineAt === undefined ? undefined : { deadlineAt })
+    clear: async (deadlineAt?: number, provenance?: ExternalDriveProvenance) => {
+      await clearDeviceMetricsOverride({ deadlineAt, provenance })
+    },
+    setRequester: (provenance) => {
+      requester = provenance
     },
     invalidate,
     invalidateForNavigation,
