@@ -100,12 +100,7 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
   }
   const structuredName =
     structuredTab &&
-    structuredChatDisplayName(
-      structuredTab.customLabel,
-      conversationName,
-      structuredTab.label,
-      chatNaming.userNamed ? 'user' : undefined
-    )
+    structuredChatDisplayName(structuredTab.customLabel, conversationName, structuredTab.label)
   if (structuredName) {
     return { name: structuredName, forked: chatNaming.forkSourceId !== null }
   }

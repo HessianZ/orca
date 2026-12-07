@@ -2,7 +2,6 @@ import {
   projectedStructuredChatTabSavedName,
   type StructuredChatTabNames
 } from '@/runtime/native-chat/naming/structured-chat-tab-name'
-import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
 import type { TabBarItem } from './tab-bar-item-model'
 import {
   applyPlainShellDisambiguation,
@@ -51,20 +50,12 @@ export function getTabDragLabel(
   generatedTitlesEnabled: boolean,
   conversationName: string | null,
   t?: Translate,
-  terminalDisambiguation?: PlainShellDisambiguatedLabel,
-  userNamed = false
+  terminalDisambiguation?: PlainShellDisambiguatedLabel
 ): string {
   return tabItemLabel(
     item,
     generatedTitlesEnabled,
-    item.type === 'agent-session'
-      ? structuredChatDisplayName(
-          item.data.customLabel,
-          conversationName,
-          '',
-          userNamed ? 'user' : undefined
-        ) || null
-      : null,
+    item.type === 'agent-session' ? item.data.customLabel?.trim() || conversationName : null,
     t,
     terminalDisambiguation
   )

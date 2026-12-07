@@ -97,10 +97,7 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
       for (const [sessionId, alias] of aliases) {
         const record = nameStore?.getConversation(sessionId)
         const name = agentSessionRecordShownNameIn(nameStore, record, workspaceId)
-        names.set(
-          sessionId,
-          structuredChatDisplayName(alias, name, '', record?.conversationNameSource) || null
-        )
+        names.set(sessionId, structuredChatDisplayName(alias, name, '') || null)
       }
       const next = retitleStructuredConversationTabs(
         snapshot,

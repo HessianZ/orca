@@ -9,8 +9,7 @@ import {
 } from 'react'
 import { useAppStore } from '@/store/index'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
-import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
-import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
+import { useStructuredChatTabConversationName } from '@/runtime/native-chat/naming/structured-conversation-name'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
 import { buildAgentSessionContinuationPrompt } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 import type { AgentSessionContinuationRequest } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
@@ -110,7 +109,7 @@ export function NativeChatUsageLimitActionsProvider({
       ? structuredChatTabById(state.unifiedTabsByWorktree, directory.worktreeId, pane.tabId)
       : undefined
   )
-  const chatNaming = useStructuredChatTabNaming(chatTab)
+  const conversationName = useStructuredChatTabConversationName(chatTab)
   const [prepared, setPrepared] = useState<{
     key: string
     request: AgentSessionContinuationRequest
@@ -223,13 +222,7 @@ export function NativeChatUsageLimitActionsProvider({
     const source = {
       sourceKind: 'chat' as const,
       sourceAgent: pane.agent,
-      sourceTitle:
-        structuredChatDisplayName(
-          chatTab?.customLabel,
-          chatNaming.name,
-          chatTab?.label ?? '',
-          chatNaming.userNamed ? 'user' : undefined
-        ) || undefined,
+      sourceTitle: chatTab?.customLabel?.trim() || conversationName || chatTab?.label,
       // The folder the chat runs in, which its transcript's relative paths name.
       sourceWorkingDirectory: directory.pathBase ?? directory.worktreePath,
       ...context
@@ -261,7 +254,7 @@ export function NativeChatUsageLimitActionsProvider({
     pane.target,
     recovery.epoch,
     chatTab,
-    chatNaming,
+    conversationName,
     messages,
     view.onUsageLimitHandOffStarted
   ])
