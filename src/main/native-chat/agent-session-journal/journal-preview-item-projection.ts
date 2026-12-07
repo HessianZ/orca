@@ -20,14 +20,24 @@ export type JournalPreviewKind = Exclude<
   AgentJournalItemBody['kind'],
   AgentJournalOrcaCardItem['kind']
 >
+const JOURNAL_PREVIEW_KINDS: Record<JournalPreviewKind, true> = {
+  message: true,
+  'tool-call': true,
+  diff: true,
+  approval: true,
+  question: true,
+  status: true,
+  turn: true
+}
+type JournalPreviewBody = Extract<AgentJournalItemBody, { kind: JournalPreviewKind }>
 
 /**
- * A row within `JOURNAL_PREVIEW_ITEM_MAX_BYTES` comes whole but for stored-output markers (read as
- * their inline previews) and any unjoined text tail, without `shortened`. Every larger row is a
- * `shortened: true` skeleton keeping ids, kinds, linkage, position, turn facts and a status row's
- * presentation and context clear; optional ids it does not need may be dropped, and a skeleton whose
- * required identifiers alone pass the ceiling stays past it. Its revision is the whole item's, but
- * its body is not: read the item whole to compare, copy or save a body.
+ * NON-CANONICAL. A row within `JOURNAL_PREVIEW_ITEM_MAX_BYTES` comes whole but for stored-output
+ * markers (read as their inline previews) and any unjoined text tail, without `shortened`. Every
+ * larger row is a `shortened: true` skeleton keeping ids, kinds, linkage, position, turn facts and a
+ * status row's presentation and context clear; optional ids it does not need may be dropped. A skeleton whose required identifiers alone pass
+ * the ceiling keeps them all and stays past it. Never use a preview's revision or body as a commit
+ * dependency, an expected item, or a copied or saved body: read the item whole for those.
  */
 export type JournalPreviewItem = AgentJournalRenderItem
 
@@ -35,6 +45,13 @@ export type JournalPreviewProjection = {
   item: JournalPreviewItem
   /** UTF-8 length of `JSON.stringify(item)`. */
   bytes: number
+  /** Over the ceiling even as a skeleton (its identifiers alone are that long): its page holds
+   *  only it, and the page reading it warns. */
+  alone: boolean
+}
+
+function isJournalPreviewBody(body: AgentJournalItemBody): body is JournalPreviewBody {
+  return Object.hasOwn(JOURNAL_PREVIEW_KINDS, body.kind)
 }
 
 function utf8JsonBytes(value: unknown): number {
@@ -42,12 +59,18 @@ function utf8JsonBytes(value: unknown): number {
 }
 
 /**
- * One stored row of a preview kind as a preview (see `JournalPreviewItem`), at `tailRevision` when
- * an unjoined text tail saved it past its payload's revision.
+ * One stored row as a preview of at most `JOURNAL_PREVIEW_ITEM_MAX_BYTES` (98,304 B). A row that fits
+ * comes back whole, stored-output markers stripped (no `shortened`). A larger one becomes a
+ * structural skeleton marked `shortened: true`: every text is emptied and only required structural
+ * fields stay, so optional ids (a tool's `callId`, a block's `parentToolUseId`) may be dropped. The
+ * exception: a skeleton whose required identifiers alone pass the ceiling comes back `alone`, past it.
  */
-export function projectJournalPreviewRow(json: string, tailRevision = 0): JournalPreviewProjection {
+export function projectJournalPreviewRow(json: string): JournalPreviewProjection {
   const item: AgentJournalRenderItem = JSON.parse(json)
-  item.revision = Math.max(item.revision, tailRevision)
+  const { body } = item
+  if (!isJournalPreviewBody(body)) {
+    throw new Error(`journal preview read a ${body.kind} row; only non-card kinds have previews`)
+  }
   if (
     json.length <= JOURNAL_PREVIEW_ITEM_MAX_BYTES &&
     Buffer.byteLength(json, 'utf8') <= JOURNAL_PREVIEW_ITEM_MAX_BYTES
@@ -56,17 +79,40 @@ export function projectJournalPreviewRow(json: string, tailRevision = 0): Journa
     // Measured as emitted: re-serializing can grow a row (1e21 reads back as 1e+21).
     const bytes = utf8JsonBytes(preview)
     if (bytes <= JOURNAL_PREVIEW_ITEM_MAX_BYTES) {
-      return { item: preview, bytes }
+      return { item: preview, bytes, alone: false }
     }
   }
-  const skeleton = skeletonItem(item, skeletonBody(item.body))
-  return { item: skeleton, bytes: utf8JsonBytes(skeleton) }
+  return skeletonProjection(item, body)
 }
 
-function skeletonItem(
+function skeletonProjection(
   item: AgentJournalRenderItem,
-  body: AgentJournalItemBody
-): JournalPreviewItem {
+  body: JournalPreviewBody
+): JournalPreviewProjection {
+  const skeleton = skeletonItem(item, skeletonBody(body))
+  const bytes = utf8JsonBytes(skeleton)
+  if (bytes <= JOURNAL_PREVIEW_ITEM_MAX_BYTES) {
+    return { item: skeleton, bytes, alone: false }
+  }
+  // Only the background-task block naming this row's own task decides its subagent section.
+  const narrowed =
+    skeleton.body.kind === 'message'
+      ? skeletonItem(item, {
+          ...skeleton.body,
+          blocks: skeleton.body.blocks.filter(
+            (block) => block.type !== 'background-task' || block.taskId === item.agentId
+          )
+        })
+      : skeleton
+  const narrowedBytes = narrowed === skeleton ? bytes : utf8JsonBytes(narrowed)
+  if (narrowedBytes <= JOURNAL_PREVIEW_ITEM_MAX_BYTES) {
+    return { item: narrowed, bytes: narrowedBytes, alone: false }
+  }
+  // Refusing would fail every visit of the chat; identifiers are never cut, so it goes alone.
+  return { item: narrowed, bytes: narrowedBytes, alone: true }
+}
+
+function skeletonItem(item: AgentJournalRenderItem, body: JournalPreviewBody): JournalPreviewItem {
   return {
     itemId: item.itemId,
     revision: item.revision,
@@ -82,7 +128,7 @@ function skeletonItem(
   }
 }
 
-function skeletonBody(body: AgentJournalItemBody): AgentJournalItemBody {
+function skeletonBody(body: JournalPreviewBody): JournalPreviewBody {
   switch (body.kind) {
     case 'message':
       return {
@@ -138,15 +184,6 @@ function skeletonBody(body: AgentJournalItemBody): AgentJournalItemBody {
       }
     case 'turn':
       return { kind: body.kind, ...skeletonTurn(body) }
-    case 'agent-handoff':
-    case 'agent-start':
-    case 'automation-run-not-started':
-    case 'automation-saved':
-    case 'bot-item-note':
-    case 'tool-added':
-    case 'wait-ended':
-      // Orca's cards have no preview: `JournalItemKindsSelection` keeps them out of preview visits.
-      return body
   }
 }
 
