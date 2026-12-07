@@ -5,6 +5,8 @@ import type { ElectronApplication } from '@stablyai/playwright-test'
 export type ProcessMemoryEntry = {
   readonly pid: number
   readonly type: string
+  readonly serviceName?: string
+  readonly name?: string
   readonly windowKeys: readonly string[]
   readonly rssMb: number
   readonly privateMb: number
@@ -77,6 +79,8 @@ export async function sampleProcessMemory(app: ElectronApplication): Promise<Mem
     const metrics = electronApp.getAppMetrics().map((metric) => ({
       pid: metric.pid,
       type: metric.type,
+      serviceName: metric.serviceName,
+      name: metric.name,
       workingSetKb: metric.memory.workingSetSize
     }))
     return { windows, metrics }
@@ -96,6 +100,8 @@ export async function sampleProcessMemory(app: ElectronApplication): Promise<Mem
       return {
         pid: metric.pid,
         type: metric.type,
+        ...(metric.serviceName ? { serviceName: metric.serviceName } : {}),
+        ...(metric.name ? { name: metric.name } : {}),
         windowKeys: keysByPid.get(metric.pid) ?? [],
         rssMb,
         privateMb: rollup?.privateMb ?? rssMb,

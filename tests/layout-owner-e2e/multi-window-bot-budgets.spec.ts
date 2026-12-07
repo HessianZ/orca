@@ -550,12 +550,12 @@ test.beforeAll(
       )
 
       let heapDiffOnCycle: HeapConstructorDelta[] | null = null
-      if (close2ToCloseLastMainHeapDeltaMb > 5) {
+      if (close2ToCloseLastMainHeapDeltaMb > 1) {
         heapDiffOnCycle = await captureMainHeapDiffOnCycle(runningApp, async () => {
           const opened = await openBotPopoutAndMeasure(runningApp, mainPage, botClaim)
           await releaseWindowAndWaitClosed(runningApp, mainPage, opened.windowKey)
           await pauseMeasurementWindow(1_000)
-        })
+        }).catch(() => null)
       }
 
       // 3) Create 10 worker worktrees under the bot home, then measure pop-out & move-back main lag p99 (§9.4).

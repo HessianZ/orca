@@ -14,17 +14,18 @@ permissions:
 
 # Reduced original journey selection; retired layout-oracle coverage is not claimed.
 concurrency:
-  group: layout-owner-e2e
+  group: layout-owner-e2e-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   layout_owner_switch_on:
-    name: surviving layout-owner journeys (switch on)
+    name: multi-window bot budgets diag
     permissions:
       contents: read
     uses: ./.github/workflows/e2e.yml
     with:
       ref: ${{ inputs.ref || github.sha }}
-      test_files: '["tests/e2e/golden-journeys/golden-file-open-edit-save.spec.ts","tests/e2e/golden-journeys/golden-source-control-open-diff.spec.ts"]'
-      artifact_suffix: -layout-owner-switch-on
+      test_files: '["tests/layout-owner-e2e/multi-window-bot-budgets.spec.ts"]'
+      playwright_config: tests/layout-owner-playwright.config.ts
+      artifact_suffix: -mw-bot-diag
       layout_owner: main

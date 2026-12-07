@@ -214,6 +214,8 @@ export function summarizeDiag(diag: MainMemoryDiagnostics) {
     smaps: diag.smaps,
     procs: diag.mem.procs.map((p) => ({
       type: p.type,
+      ...(p.serviceName ? { serviceName: p.serviceName } : {}),
+      ...(p.name ? { name: p.name } : {}),
       win: p.windowKeys,
       pss: p.pssMb,
       priv: p.privateMb
@@ -225,7 +227,7 @@ async function sampleMainHeapByConstructor(
   app: ElectronApplication
 ): Promise<Record<string, { count: number; sizeBytes: number }>> {
   return app.evaluate(async () => {
-    const v8Mod: unknown = require('node:v8')
+    const v8Mod: unknown = await import('node:v8')
     const isRec = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === 'object')
     const getSnap =
       isRec(v8Mod) && typeof v8Mod.getHeapSnapshot === 'function' ? v8Mod.getHeapSnapshot : null
