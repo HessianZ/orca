@@ -1,6 +1,52 @@
-// UTF-16 slice bounds can split astral characters and leave lone surrogates rendered as U+FFFD.
+// UTF-16 slice bounds can split surrogate pairs and multi-codepoint grapheme clusters (ZWJ, flags, combining marks).
 
-/** Cut to `limit` UTF-16 code units without splitting a trailing surrogate pair. */
+let graphemeSegmenter: Intl.Segmenter | null | undefined
+
+function getGraphemeSegmenter(): Intl.Segmenter | null {
+  if (graphemeSegmenter === undefined) {
+    graphemeSegmenter =
+      typeof Intl.Segmenter === 'function'
+        ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+        : null
+  }
+  return graphemeSegmenter
+}
+
+function graphemeBoundsAt(value: string, index: number): [start: number, end: number] {
+  if (index <= 0) {
+    return [0, 0]
+  }
+  if (index >= value.length) {
+    return [value.length, value.length]
+  }
+  const prev = value.charCodeAt(index - 1)
+  const next = value.charCodeAt(index)
+  // ASCII fast path: in UAX #29 every ASCII pair except CRLF has a grapheme boundary between them.
+  if (prev < 0x80 && next < 0x80 && !(prev === 0x0d && next === 0x0a)) {
+    return [index, index]
+  }
+  const segmenter = getGraphemeSegmenter()
+  if (!segmenter) {
+    return isLowSurrogate(next) && isHighSurrogate(prev) ? [index - 1, index + 1] : [index, index]
+  }
+  const hit = segmenter.segment(value).containing(index)
+  if (!hit || index === hit.index) {
+    return [index, index]
+  }
+  return [hit.index, hit.index + hit.segment.length]
+}
+
+/** Largest extended grapheme cluster boundary at or before `index`. */
+export function graphemeBoundaryFloor(value: string, index: number): number {
+  return graphemeBoundsAt(value, index)[0]
+}
+
+/** Smallest extended grapheme cluster boundary at or after `index`. */
+export function graphemeBoundaryCeil(value: string, index: number): number {
+  return graphemeBoundsAt(value, index)[1]
+}
+
+/** Cut to `limit` UTF-16 code units without splitting a trailing grapheme cluster. */
 export function sliceAtCodeUnitLimit(value: string, limit: number): string {
   if (limit <= 0) {
     return ''
@@ -8,11 +54,10 @@ export function sliceAtCodeUnitLimit(value: string, limit: number): string {
   if (value.length <= limit) {
     return value
   }
-  const end = isHighSurrogate(value.charCodeAt(limit - 1)) ? limit - 1 : limit
-  return value.slice(0, end)
+  return value.slice(0, graphemeBoundaryFloor(value, limit))
 }
 
-/** Cut from `start` without stranding a leading low surrogate from a split pair. */
+/** Cut from `start` without stranding a leading tail of a split grapheme cluster. */
 export function sliceFromCodeUnitStart(value: string, start: number): string {
   if (start <= 0) {
     return value
@@ -20,8 +65,7 @@ export function sliceFromCodeUnitStart(value: string, start: number): string {
   if (start >= value.length) {
     return ''
   }
-  const from = isLowSurrogate(value.charCodeAt(start)) ? start + 1 : start
-  return value.slice(from)
+  return value.slice(graphemeBoundaryCeil(value, start))
 }
 
 /** Keep at most the last `limit` UTF-16 code units without splitting a leading surrogate pair. */

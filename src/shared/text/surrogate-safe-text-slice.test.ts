@@ -30,6 +30,25 @@ describe('surrogate-safe slices', () => {
     expect(sliceTailAtCodeUnitLimit('a🟢b', 2)).toBe('b')
     expect(sliceTailAtCodeUnitLimit('a🟢b', 3)).toBe('🟢b')
   })
+
+  it('never splits ZWJ sequences, skin-tone modifiers, flags, or combining marks', () => {
+    const family = '👨\u200d👩\u200d👧\u200d👦'
+    const thumbs = '👍🏽'
+    const flag = '🇺🇸'
+    const accented = 'e\u0301'
+
+    expect(sliceAtCodeUnitLimit(`a${family}b`, 4)).toBe('a')
+    expect(sliceAtCodeUnitLimit(`a${family}b`, 1 + family.length)).toBe(`a${family}`)
+    expect(sliceFromCodeUnitStart(`a${family}b`, 4)).toBe('b')
+    expect(sliceTailAtCodeUnitLimit(`a${family}b`, 5)).toBe('b')
+
+    expect(sliceAtCodeUnitLimit(`a${thumbs}b`, 3)).toBe('a')
+    expect(sliceFromCodeUnitStart(`a${thumbs}b`, 3)).toBe('b')
+    expect(sliceAtCodeUnitLimit(`a${flag}b`, 3)).toBe('a')
+    expect(sliceFromCodeUnitStart(`a${flag}b`, 3)).toBe('b')
+    expect(sliceAtCodeUnitLimit(`a${accented}b`, 2)).toBe('a')
+    expect(sliceFromCodeUnitStart(`a${accented}b`, 2)).toBe('b')
+  })
 })
 
 describe('clipAtWord', () => {
