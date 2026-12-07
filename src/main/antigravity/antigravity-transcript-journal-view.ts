@@ -114,8 +114,7 @@ export async function readAntigravityJournalView(input: {
       const visitSignal = AbortSignal.any([input.signal, stop.signal])
       try {
         await input.history.reads.visitItems(
-          // Whole items: transcript matching compares full message text and body digests.
-          { kinds: ['message', 'turn', 'status'], signal: visitSignal },
+          { kinds: ['message', 'turn', 'status'], outputs: 'preview', signal: visitSignal },
           (_key, sequence, body, linkage, item) => {
             if (++visitedRows > MAX_RECONCILE_JOURNAL_ROWS) {
               tooLarge = true

@@ -10,7 +10,10 @@ import {
 } from './journal-history-items'
 import { journalDomainHistoryOpeners, journalDomainUserItemIds } from './journal-sql-history-items'
 import { readItemsByKind } from './journal-items-by-kind-page'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { latestStructuredAgentContextFacts } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
@@ -21,11 +24,7 @@ import {
   journalThreadGoalSource,
   type JournalThreadGoalSource
 } from './projection/journal-thread-goal-source'
-import type {
-  JournalItemKindsSelection,
-  JournalMessageOptions,
-  JournalNamedTurn
-} from './journal-reads'
+import type { JournalMessageOptions, JournalNamedTurn } from './journal-reads'
 import {
   journalDomainContextHead,
   readJournalDomainContinuation,
@@ -43,13 +42,15 @@ import type {
 
 /** Item reads by type and position; each names the rows it decodes, as projection reads do. */
 export type JournalSqlItemRead =
-  | ({
+  | {
       kind: 'items-by-kind'
+      kinds: readonly AgentJournalItemBody['kind'][]
       running?: boolean
       agentId?: string
       afterOrdinal: number
       limit: number
-    } & JournalItemKindsSelection)
+      outputs?: 'preview'
+    }
   | ({ kind: 'history-items' } & JournalHistoryItemsPageRequest)
   | { kind: 'claude-history-prompts'; sessionId: string; uuids: readonly string[] }
   | { kind: 'canonical-item-ids'; itemIds: readonly string[] }
