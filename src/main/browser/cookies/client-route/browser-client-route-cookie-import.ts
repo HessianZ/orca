@@ -12,8 +12,6 @@ import {
 } from '../route-partition/browser-route-partition-cookie-import'
 import { currentBrowserRoutePartitionBindingStore } from '../../routing/partitions/browser-route-partition-binding-runtime'
 import { resolveBrowserRoutePartitionBinding } from '../../routing/partitions/browser-route-partition-migration'
-import { isBrowserRoutePartitionRetainedByAnyOwner } from '../../routing/partitions/browser-route-partition-retention'
-import { releaseEvictedBrowserRoutePartitionStorage } from '../../routing/partitions/browser-route-partition-storage-dependencies'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { validateBrowserRouteProfile } from '../../routing/sessions/browser-route-profile-validation'
 import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
@@ -225,24 +223,16 @@ export function bindRoutePartition(
   profile?: unknown
 ): string {
   validateBrowserRouteProfile(browserProfileId, profile)
-  const bindings = currentBrowserRoutePartitionBindingStore({
-    isPartitionRetained: isBrowserRoutePartitionRetainedByAnyOwner
-  })
+  const bindings = currentBrowserRoutePartitionBindingStore()
   const derived = deriveRoutePartition(routeIdentity, browserProfileId, bindings)
   const persisted = bindings.get(derived.partition)
   if (persisted === null) {
-    const evicted = bindings.set(
+    bindings.set(
       derived.partition,
       derived.bindingFingerprint,
       routeIdentity.storageScope,
       derived.aliasFingerprint
     )
-    if (evicted.length > 0) {
-      void releaseEvictedBrowserRoutePartitionStorage(
-        evicted,
-        isBrowserRoutePartitionRetainedByAnyOwner
-      )
-    }
   } else if (persisted !== derived.bindingFingerprint) {
     throw new Error('browser_route_partition_binding_conflict')
   }

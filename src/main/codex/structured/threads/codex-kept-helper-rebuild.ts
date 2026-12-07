@@ -18,7 +18,6 @@ import {
   MAX_SNAPSHOT_THREADS,
   readBounded,
   readSource,
-  selectPrioritizedCodexSpawns,
   SOFT_READ_TIMEOUT_MS
 } from './codex-kept-loaded-threads'
 import { parentsFirst, spawnOf } from './codex-kept-spawns'
@@ -114,12 +113,7 @@ export async function rebuildKeptCodexHelpers(input: {
   }
   const spawnItem = (parent: string) => (child: string, turnId: string, item: CodexThreadItem) =>
     add(child, parent, { threadId: parent, turnId, item })
-  for (const [child, spawn] of selectPrioritizedCodexSpawns({
-    primary,
-    spawned: input.spawned,
-    working: input.working,
-    followedChildren: input.followed.flatMap(({ item }) => readReceiverThreadIds(item))
-  })) {
+  for (const [child, spawn] of input.spawned) {
     add(child, spawn.threadId, spawn)
   }
   /** Each thread's turns as its history lists them (a child spawned with its context repeats them). */

@@ -111,8 +111,10 @@ export class ProviderRelayPendingRequests {
 
   /** The agent is owed this many answers that it should wait for before saying more. */
   get full(): boolean {
-    // Kept lines enforce their own cap in ProviderRelayKeptState; counting them here would pause stdout forever on shared servers.
-    return this.pending.size >= MAX_PENDING_REQUESTS || this.pendingChars >= MAX_PENDING_CHARS
+    return (
+      this.pending.size >= MAX_PENDING_REQUESTS ||
+      this.pendingChars + this.kept.chars >= MAX_PENDING_CHARS
+    )
   }
 
   private release(key: string): void {

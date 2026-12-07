@@ -67,7 +67,6 @@ export async function evaluateWorkspaceCleanupPass(args: {
   reviewNow?: () => number
   readAutomationIndex?: () => BotAutomationIndex
   gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
-  maxColdUsageLimitReads?: number
   signal?: AbortSignal
 }): Promise<DecidedCleanupWorkspace[]> {
   const [workspaces, sizes] = await Promise.all([
@@ -85,10 +84,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
   ])
   const evaluations = await decideWorkspaceCleanups(args.runtime, workspaces, args.now, {
     store: args.store,
-    signal: args.signal,
-    maxColdUsageLimitReads:
-      args.maxColdUsageLimitReads ??
-      (args.gitEvidenceReuse?.reusesEvidence === false ? Number.POSITIVE_INFINITY : undefined)
+    signal: args.signal
   })
   return workspaces.map((workspace, index) => {
     const sizeBytes = sizes.get(workspace.ref.worktreeId)

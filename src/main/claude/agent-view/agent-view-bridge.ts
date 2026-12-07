@@ -12,7 +12,6 @@ import {
 import {
   MAX_CLAUDE_AGENT_VIEW_SESSIONS,
   ClaudeAgentViewRegistryFile,
-  pruneClaudeAgentViewsForCapacity,
   type RegisteredClaudeAgentView
 } from './agent-view-registry-file'
 import {
@@ -131,13 +130,7 @@ export class ClaudeAgentViewBridge {
         return { unbound: true }
       }
       if (!current && this.sessions.size >= MAX_CLAUDE_AGENT_VIEW_SESSIONS) {
-        if (pruneClaudeAgentViewsForCapacity(this.sessions, this.isLive)) {
-          this.publish()
-          this.save()
-        }
-        if (this.sessions.size >= MAX_CLAUDE_AGENT_VIEW_SESSIONS) {
-          return {}
-        }
+        return {} // full: an idle pane can't re-register, so refuse the newcomer; it retries
       }
       if (current?.instanceId === message.instanceId && current.sessionId === message.sessionId) {
         current.seenAt = Date.now()

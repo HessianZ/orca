@@ -13,8 +13,8 @@ export function findPendingLegacyQuestions(
     recipientHandle: string
   }
 ): { question: QuestionRow; message: MessageRow }[] {
-  return findLegacyQuestionsBySemanticIdentityInternal
-    .call(this, params, 'pending')
+  return this.findLegacyQuestionsBySemanticIdentity(params)
+    .filter((row) => row.question.status === 'pending')
     .map(({ question, message }) => ({ question, message }))
 }
 
@@ -32,28 +32,8 @@ export function findLegacyQuestionsBySemanticIdentity(
   answerAcknowledged: boolean
   claimedByOperation: boolean
 }[] {
-  return findLegacyQuestionsBySemanticIdentityInternal.call(this, params)
-}
-
-function findLegacyQuestionsBySemanticIdentityInternal(
-  this: OrchestrationDb,
-  params: {
-    principalId: string
-    question: string
-    options?: string[]
-    recipientHandle: string
-  },
-  status?: 'pending'
-): {
-  question: QuestionRow
-  message: MessageRow
-  answerAcknowledged: boolean
-  claimedByOperation: boolean
-}[] {
   const principal = this.requireCommittedLegacyPrincipal(params.principalId, 'worker')
   const runAddress = `run:${principal.run_id}`
-  const statusClause = status === 'pending' ? ` AND q.status = 'pending'` : ''
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQLite SELECT returns QuestionRow columns plus source_message_id and claimed_by_operation.
   const rows = this.db
     .prepare(
       `SELECT q.*, m.id AS source_message_id,
@@ -64,7 +44,7 @@ function findLegacyQuestionsBySemanticIdentityInternal(
               ) AS claimed_by_operation
        FROM question_threads q
        INNER JOIN messages m ON m.id = q.message_id
-       WHERE q.run_id = ? AND q.dispatch_id = ?${statusClause}
+       WHERE q.run_id = ? AND q.dispatch_id = ?
          AND (
            (m.delivery_contract = 'legacy_direct' AND m.to_handle = ?) OR
            (m.delivery_contract = 'current_delivery' AND m.to_handle = ?)

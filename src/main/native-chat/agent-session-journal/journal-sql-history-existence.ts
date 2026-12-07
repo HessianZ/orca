@@ -14,6 +14,7 @@ import {
 } from './journal-stored-output-continuation'
 
 const HISTORY_CHECK_FALLBACK_SCAN_LIMIT = 64
+const CONSUMED_CHECK_LIMIT = 16
 const DELIVERED_PROMPTS = `FROM journal_delivered_prompts INDEXED BY journal_delivered_prompt_position
   WHERE session_id=? AND epoch=? AND sequence>? AND owner_fence<?`
 
@@ -77,7 +78,7 @@ export function hasJournalConversationHistorySinceClear(
     .some((row) => row.message_role === 'assistant')
 }
 
-/** Indexed check for whether an ordinary (non-command) submission was already accepted after `minSequence`. */
+/** O(1) indexed check for whether an ordinary (non-command) submission was already accepted after `minSequence`. */
 export function hasAcceptedOrdinarySubmissionAfter(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
@@ -86,22 +87,26 @@ export function hasAcceptedOrdinarySubmissionAfter(
   excludeItemId: string
 ): boolean {
   const rows = db
-    .prepare(
-      `SELECT item_id, admission_body_json FROM journal_submission_attempts INDEXED BY journal_submission_acceptance
-        WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
-          AND accepted_sequence IS NOT NULL AND accepted_sequence>? AND dispatch_fence<? AND item_id<>?
-        ORDER BY accepted_sequence DESC`
+    .prepare(`SELECT item_id, admission_body_json FROM journal_submission_attempts INDEXED BY journal_submission_acceptance
+      WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
+        AND accepted_sequence IS NOT NULL AND accepted_sequence>? AND dispatch_fence<? AND item_id<>?
+      ORDER BY accepted_sequence DESC LIMIT ?`)
+    .all(
+      target.sessionId,
+      target.epoch,
+      minSequence,
+      beforeFence,
+      excludeItemId,
+      CONSUMED_CHECK_LIMIT
     )
-    .iterate(target.sessionId, target.epoch, minSequence, beforeFence, excludeItemId)
-  const itemBodyStmt = db.prepare(
-    `SELECT json_extract(payload_json, '$.body') AS body_json FROM journal_items
-      WHERE session_id=? AND epoch=? AND item_id=? LIMIT 1`
-  )
   for (const row of rows) {
     const rawBody =
       typeof row.admission_body_json === 'string'
         ? row.admission_body_json
-        : itemBodyStmt.get(target.sessionId, target.epoch, String(row.item_id))?.body_json
+        : db
+            .prepare(`SELECT json_extract(payload_json, '$.body') AS body_json FROM journal_items
+              WHERE session_id=? AND epoch=? AND item_id=? LIMIT 1`)
+            .get(target.sessionId, target.epoch, String(row.item_id))?.body_json
     if (typeof rawBody !== 'string') {
       continue
     }

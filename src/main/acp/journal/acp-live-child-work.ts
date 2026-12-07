@@ -26,7 +26,6 @@ type Restate = (stops: AcpChildStops, at: number) => AgentChildWorkEvidence | un
  */
 export class AcpLiveChildWork {
   private readonly live = new Map<string, Restate>()
-  private overflowed = false
 
   constructor(
     private readonly stops: () => AcpChildStops | undefined,
@@ -50,7 +49,6 @@ export class AcpLiveChildWork {
         !(
           edge.type === 'removed' &&
           acpBackgroundTaskStopId(edge.handle.id) !== undefined &&
-          !this.overflowed &&
           !this.live.has(edge.handle.id)
         )
     )
@@ -87,8 +85,6 @@ export class AcpLiveChildWork {
         this.live.delete(edge.handle.id)
       } else if (id !== null && (this.live.has(id) || this.live.size < MAX_LIVE_CHILDREN)) {
         this.live.set(id, restate(id))
-      } else if (id !== null) {
-        this.overflowed = true
       }
     }
   }

@@ -99,17 +99,12 @@ export async function decideWorkspaceCleanups(
     store?: RuntimeStore
     signal?: AbortSignal
     usageLimitChecker?: BotUsageLimitHoldChecker | null
-    maxColdUsageLimitReads?: number
   }
 ): Promise<WorkspaceCleanupEvaluation[]> {
   const store = options?.store ?? null
   const localUsageLimitChecker =
     options?.usageLimitChecker === undefined && store
-      ? createBotUsageLimitHoldChecker({
-          store,
-          signal: options?.signal,
-          maxColdReads: options?.maxColdUsageLimitReads
-        })
+      ? createBotUsageLimitHoldChecker({ store, signal: options?.signal })
       : null
   const usageLimitChecker =
     options?.usageLimitChecker !== undefined ? options.usageLimitChecker : localUsageLimitChecker
@@ -184,12 +179,8 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
     ? null
     : createPassBotAutomationIndex(store, runtime)
   const readAutomationIndex = args.readAutomationIndex ?? localAutomationIndex!.read
-  // Rechecks target already-selected removals, so cold reads must not cap out and hold them unverified.
-  const usageLimitChecker = createBotUsageLimitHoldChecker({
-    store,
-    signal,
-    maxColdReads: Number.POSITIVE_INFINITY
-  })
+  // Share one event-invalidated usage-limit checker across the removal batch so open-chat indexing stays O(chats) and the cold-read cap applies globally.
+  const usageLimitChecker = createBotUsageLimitHoldChecker({ store, signal })
   try {
     const expectedIdsByFolder = new Map<string, string[]>()
     for (const { workspace } of removals) {
