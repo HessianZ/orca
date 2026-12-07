@@ -307,7 +307,7 @@ export class OrchestrationMutationExecutor {
   }
 
   getLocalAuthenticatedCallerFingerprint(): string {
-    return this.runtime.getOrchestrationDbForReceipts().getOrCreateLocalMutationCallerFingerprint()
+    return this.runtime.getOrchestrationDb().getOrCreateLocalMutationCallerFingerprint()
   }
 }
 
