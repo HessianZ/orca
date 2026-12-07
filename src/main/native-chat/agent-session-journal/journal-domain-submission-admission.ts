@@ -145,8 +145,7 @@ export function applyJournalDomainSubmission(
       ? { usageLimitContinuation: input.usageLimitContinuation }
       : {}),
     ...(input.source !== undefined ? { source: { kind: input.source.kind } } : {}),
-    ...(options ? { options } : {}),
-    ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
+    ...(options ? { options } : {})
   }
   const itemId = agentJournalSubmissionKey(input.clientMessageId)
   const scope = input.handoverRecorded
@@ -219,9 +218,7 @@ export function applyJournalDomainSubmission(
         origin: input.origin ?? null,
         sourceKind: input.source?.kind ?? null,
         options: input.options ?? null,
-        ...(batch && batch.length > 1
-          ? { batchMessageIds: batch.map(({ card }) => card.messageId) }
-          : {})
+        ...(batch ? { batchMessageIds: batch.map(({ card }) => card.messageId) } : {})
       },
       handover: null,
       handoverPlace: null,
@@ -245,7 +242,7 @@ export function applyJournalDomainSubmission(
       ownerFence: input.fence
     })
   }
-  if (batch && batch.length > 1 && selected && familyId !== undefined) {
+  if (batch && selected && familyId !== undefined) {
     retainQueueBatchFallback(db, target, input, familyId, selected.card)
   }
   for (const row of batch ?? (selected ? [selected] : [])) {

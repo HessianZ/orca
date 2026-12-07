@@ -89,7 +89,7 @@ export type JournalWriterCommand = {
 }
 
 export type JournalWriterInputOperation =
-  | ({ kind: 'send-admission'; owesWork?: true } & JournalSendAdmission)
+  | ({ kind: 'send-admission' } & JournalSendAdmission)
   | { kind: 'automatic-submission'; clientMessageId: string; fence: number }
   | {
       kind: 'queue-batch'
@@ -142,13 +142,7 @@ export type JournalWriterInputOperation =
   | {
       kind: 'hold-unsent'
       fence: number
-      hold:
-        | { cause: 'hostRestarted' }
-        | {
-            cause: 'chatClosed'
-            select?: JournalSubmissionSelector
-            returned?: AgentJournalDispatchRejection
-          }
+      hold: { cause: 'hostRestarted' } | { cause: 'chatClosed'; select?: JournalSubmissionSelector }
       unrun?: true | JournalSubmissionSelector
     }
   | {

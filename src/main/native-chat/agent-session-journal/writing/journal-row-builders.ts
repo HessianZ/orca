@@ -305,7 +305,6 @@ export function buildJournalSubmissionRow(
       : {}),
     // Sender identities belong to message bodies; persist only the source kind here.
     ...(input.source !== undefined ? { source: { kind: input.source.kind } } : {}),
-    ...(input.options ? { options: input.options } : {}),
-    ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
+    ...(input.options ? { options: input.options } : {})
   }
 }

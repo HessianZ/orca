@@ -80,15 +80,7 @@ export function applyJournalDomainLifecycleDispatches(
           queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
           deliveryMode: 'queue' as const,
           unattended: !attempt.admittedPersonal,
-          ...(!(
-            attempt.submission.targetSelection?.options &&
-            Object.keys(attempt.submission.targetSelection.options).length > 0
-          ) && attempt.admission.options
-            ? { options: attempt.admission.options }
-            : {}),
-          ...(attempt.submission.targetSelection
-            ? { targetSelection: attempt.submission.targetSelection }
-            : {})
+          ...(attempt.admission.options ? { options: attempt.admission.options } : {})
         }
         insertJournalDomainQueueRow(db, target, card)
         const sequence = result.cursor.sequence + 1
